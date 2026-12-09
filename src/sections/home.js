@@ -11,7 +11,7 @@ const AREAS = [
     href: "#/score",
     name: "樂譜",
     desc: "MusicXML 轉五線譜與簡譜、移調、播放、MIDI、唱歌或鍵盤輸入。",
-    status: "準備中",
+    status: "可以使用",
   },
   {
     href: "#/studio",

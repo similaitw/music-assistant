@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "vite": "^7.0.0"
+  },
+  "dependencies": {
+    "vexflow": "^4.2.5"
   }
 }

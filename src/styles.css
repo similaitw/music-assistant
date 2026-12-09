@@ -240,3 +240,6 @@ button[disabled] { opacity: .45; cursor: not-allowed; }
 .chord-chip b { font-size: 1rem; }
 .chord-chip small { color: var(--ink-2); font-size: .7rem; }
 .chord-chip:hover { border-color: var(--accent); }
+
+/* 樂譜區需要寬一點的版面 */
+body[data-route="score"] main { max-width: none; }

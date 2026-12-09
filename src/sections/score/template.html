@@ -1,0 +1,163 @@
+<div class="top">
+<h2>樂譜</h2>
+<div class="top-act">
+<label class="btn" style="display:inline-block;margin:0">開啟檔案<input id="file" type="file" accept=".musicxml,.xml,.mxl,.mid,.midi"></label>
+<button id="sample" class="alt" type="button">範例（小星星）</button>
+</div>
+<div class="top-act tabs">
+<button type="button" class="tab" id="libTab" data-open="libPanel">📚 我的樂譜庫</button>
+<button type="button" class="tab" data-open="singPanel">🎤 唱歌輸入</button>
+<button type="button" class="tab" data-open="edPanel">✎ 線上編寫／🎹 MIDI</button>
+<button type="button" class="tab" data-open="layPanel">⚙ 版面設定</button>
+</div>
+<span id="meta"></span>
+<div class="top-act right">
+<button id="play" type="button">▶ 播放</button>
+<label class="spd">速度 <span id="speedv">100%</span><input id="speed" type="range" min="50" max="150" step="5" value="100"></label>
+<button id="print" type="button">列印／PDF</button>
+<details class="menu"><summary>下載</summary><div class="menu-box">
+<button id="dlMidi" class="alt" type="button">MIDI</button>
+<button id="dlXmlPlain" class="alt" type="button">MusicXML</button>
+<button id="dlXml" class="alt" type="button">標註版 MusicXML</button>
+</div></details>
+</div>
+</div>
+<div class="layout">
+<aside class="side">
+<div id="err"></div>
+<details class="panel" id="pShow"><summary>顯示</summary>
+<div class="grid">
+<label>標註<select id="kind"><option value="jianpu">簡譜 1 2 3</option><option value="solfege">唱名 Do Re Mi</option><option value="name">音名 C D E</option></select></label>
+<label>調式<select id="mode"><option value="fixed" selected>絕對音（C=1）</option><option value="movable">首調（1=主音）</option></select></label>
+<label>小調主音<select id="minorMode"><option value="la">6 為主音（la）</option><option value="do">1 為主音（do）</option></select></label>
+<label>每行最多小節數<input id="perRow" type="number" min="1" max="8" value="4"></label>
+<label>簡譜字級<input id="fontSize" type="number" min="10" max="36" step="1" value="17"></label>
+<label>歌詞字級<input id="lyricSize" type="number" min="8" max="30" step="1" value="13"></label>
+</div>
+<div class="tp-box"><div class="tp-head"><b>移調</b> <span id="tpShow" class="tp-show">原調</span></div>
+<div class="tp-row"><button type="button" class="alt" data-tp="-12">八度↓</button><button type="button" class="alt" data-tp="-1">−1</button><input id="tpSemi" type="number" min="-24" max="24" value="0" title="半音數"><button type="button" class="alt" data-tp="1">+1</button><button type="button" class="alt" data-tp="12">八度↑</button><button id="tpReset" type="button" class="alt">還原</button></div>
+<select id="tpPreset"><option value="">常用換算…</option><option value="9">實音譜 → 中音薩克斯風譜（+9）</option><option value="-3">實音譜 → 中音薩克斯風譜（−3，低八度）</option><option value="2">實音譜 → 高音、次中音薩克斯風譜（+2）</option><option value="-9">中音薩克斯風譜 → 實音譜（−9）</option><option value="3">中音薩克斯風譜 → 實音譜（+3，高八度）</option><option value="-2">降 B 薩克斯風譜 → 實音譜（−2）</option></select>
+</div>
+<div class="checks">
+<label class="chk"><input id="showStaff" type="checkbox" checked>五線譜</label>
+<label class="chk"><input id="showTies" type="checkbox" checked>連結線</label>
+<label class="chk"><input id="showSlurs" type="checkbox" checked>圓滑線</label>
+<label class="chk"><input id="showLyrics" type="checkbox" checked>歌詞</label>
+</div>
+</details>
+<details class="panel" id="pInfo"><summary>標題與歌詞</summary>
+<div class="grid">
+<label>標題<input id="title" type="text"></label>
+<label>作曲<input id="composer" type="text"></label>
+<label>演唱／來源<input id="singer" type="text"></label>
+<label>副標題（選填）<input id="subtitle" type="text"></label>
+</div>
+<div class="lyr"><div style="margin:4px 0;font-size:13px;color:#445">貼上歌詞（會取代檔案裡的歌詞；一行一段）</div>
+<textarea id="lyricText" rows="4" placeholder="中文每個字對應一個音；英文用空格或 - 分音節；用 _ 表示這個音沒有字"></textarea></div>
+</details>
+<div class="hint side-hint">可直接把 .musicxml / .xml / .mxl / .mid 拖進視窗。所有處理都在你的瀏覽器內完成，檔案不會上傳。列印時請選 A4。目前只取第一聲部；和弦取最高音。簡譜字級放大後若太擠，請把「每行小節數」調少。</div>
+</aside>
+<main class="main">
+<div class="drawer">
+<section id="midiPanel" class="panel dp" hidden>
+<h3>匯入 MIDI → 轉成 MusicXML</h3>
+<div id="midiTracks" class="trks"></div>
+<div class="grid">
+<label>取音<select id="midiVoice"><option value="top">同時多音取最高音（旋律）</option><option value="bottom">同時多音取最低音</option></select></label>
+<label>量化<select id="midiGrid"><option value="4">十六分音符</option><option value="2">八分音符</option></select></label>
+<label>調號<select id="midiKey"><option value="auto">自動判斷</option></select></label>
+<label>拍號<span class="inl"><input id="midiBeats" type="number" min="1" max="16" value="4"> / <input id="midiBeatType" type="number" min="1" max="16" value="4"></span></label>
+<label>速度（每分鐘幾拍）<input id="midiTempo" type="number" min="20" max="300" value="90"></label>
+<label>標題<input id="midiTitle" type="text"></label>
+</div>
+<div class="hint" style="margin:6px 0">MIDI 只有音高與時間，沒有記譜資訊，轉出來是「單聲部旋律」。節奏會被量化，演奏型 MIDI（有搖擺或自由速度）請選八分音符量化並事後檢查。</div>
+<button id="midiGo" type="button">轉換並載入</button> <button id="midiCancel" class="alt" type="button">取消</button>
+<span id="midiErr" class="err"></span>
+</section>
+<section id="libPanel" class="panel dp" hidden><h3>我的樂譜庫 <span id="libCount" class="hint"></span><button type="button" class="x" data-close="libPanel">×</button></h3>
+<div class="lib-pick"><label class="btn alt">選擇資料夾<input id="libDir" type="file" webkitdirectory multiple></label><span class="hint">選電腦裡放樂譜的資料夾（含子資料夾），會列出裡面的 MusicXML／MIDI。只在這個瀏覽器讀取，不會上傳。</span></div>
+<input id="libSearch" type="search" placeholder="搜尋曲名…" style="width:100%;max-width:320px;margin-bottom:6px">
+<div id="libList" class="lib-list"></div>
+<span id="libErr" class="err"></span>
+</section>
+<section id="singPanel" class="panel dp sing" hidden><h3>唱歌輸入（跟著節拍器唱，轉成譜）<button type="button" class="x" data-close="singPanel">×</button></h3>
+<div class="sg-left"><div class="sg-live">
+<div class="sg-note" id="sgNote">–</div>
+<div class="sg-sub" id="sgSub">按「開始錄音」後跟著節拍器唱</div>
+<div class="sg-dots" id="sgDots"></div>
+<div class="sg-meter"><div id="sgLevel"></div></div>
+<canvas id="sgCanvas"></canvas>
+<div class="sg-state" id="sgState">準備好了</div>
+</div>
+<div class="sg-bar">
+<button id="sgGo" type="button" class="sg-big">● 開始錄音</button>
+<button id="sgStop" type="button" class="sg-big stop" hidden>■ 停止並轉換</button>
+<button id="sgClick" type="button" class="alt">試聽節拍</button>
+<button id="sgAgain" type="button" class="alt" disabled>重新轉換</button>
+<button id="sgCal" type="button" class="alt">校準（唱 C D E F G A B）</button>
+</div></div>
+<div class="sg-right">
+<div class="grid">
+<label>拍號<span class="inl"><input id="sgBeats" type="number" min="1" max="16" value="4"> / <select id="sgBeatType"><option>4</option><option>8</option><option>2</option></select></span></label>
+<label>速度（每分鐘幾個四分音符）<input id="sgBpm" type="number" min="30" max="240" value="80"></label>
+<label>預備拍（小節）<input id="sgCount" type="number" min="0" max="4" value="1"></label>
+<label>最短音符<select id="sgMin"><option value="2">八分音符</option><option value="1">十六分音符</option></select></label>
+<label>穩定度（高＝長音不易被切碎，低＝反應靈敏）<input id="sgStab" type="range" min="1" max="5" step="1" value="3"></label>
+<label>調性<select id="sgKey"></select></label>
+<label class="chk2"><input id="sgSnap" type="checkbox" checked> 音高吸附到調內音</label>
+<label>八度<select id="sgOct"><option value="0">不移</option><option value="12">升一個八度（男聲）</option><option value="-12">降一個八度</option></select></label>
+<label>延遲補償（毫秒）<input id="sgLat" type="number" min="-300" max="300" step="10" value="0"></label>
+<label>標題<input id="sgTitle" type="text" placeholder="例：我唱的旋律"></label>
+</div>
+<div class="hint" style="margin:4px 0;line-height:1.7">建議<b>戴耳機</b>，避免節拍聲被麥克風收進去。用「啦」或「嗚」單一母音唱，每個音之間稍微斷開，同音連唱（1 1）時換氣或輕輕斷一下。錄完會自動轉成樂譜載入下方；節奏切歪時，先試「最短音符」選八分、速度調慢，或調整「延遲補償」，不用重唱，按「重新轉換」即可。
+所有處理都在你的瀏覽器內完成，錄音不會上傳。</div>
+<div class="sg-msg" id="sgInfo"></div><span id="sgErr" class="err"></span>
+</div>
+</section>
+<section id="layPanel" class="panel dp" hidden><h3>版面設定<button type="button" class="x" data-close="layPanel">×</button></h3>
+<div class="grid">
+<label>預設組<select id="layPreset"></select></label>
+<label>左右邊距（px）<input id="sideMargin" type="number" min="0" max="60" step="1" value="14"></label>
+<label>小節內側留白（px）<input id="barPad" type="number" min="0" max="40" step="1" value="0"></label>
+<label>行與行間距（px）<input id="rowGap" type="number" min="0" max="60" step="1" value="4"></label>
+<label>簡譜與五線譜距離（±px）<input id="jpGap" type="number" min="-20" max="80" step="1" value="0"></label>
+<label>歌詞行距（倍）<input id="lyLine" type="number" min="1" max="2.5" step="0.05" value="1.35"></label>
+</div>
+<div class="hint" style="margin:4px 0">每行小節數、簡譜字級、歌詞字級、顯示項目在上方工具列，也會一起記住。設定會自動存在這個瀏覽器，下次開啟沿用。</div>
+<button id="layReset" class="alt" type="button">恢復預設</button>
+<button id="layExport" class="alt" type="button">匯出設定檔</button>
+<label class="btn alt" style="display:inline-block;margin:0">匯入設定檔<input id="layImport" type="file" accept=".json"></label>
+<span id="layErr" class="err"></span>
+</section>
+<section id="edPanel" class="panel dp" hidden><h3>線上編寫（簡譜文字輸入）<button type="button" class="x" data-close="edPanel">×</button></h3>
+<div class="grid">
+<label>標題<input id="edTitle" type="text"></label>
+<label>調號<select id="edKey"></select></label>
+<label class="chk2"><input id="edMinor" type="checkbox"> 小調</label>
+<label>拍號<span class="inl"><input id="edBeats" type="number" min="1" max="16" value="4"> / <input id="edBeatType" type="number" min="1" max="16" value="4"></span></label>
+<label>速度<input id="edTempo" type="number" min="20" max="300" value="90"></label>
+<label>譜號<select id="edClef"><option value="treble">高音</option><option value="bass">低音</option></select></label>
+<label>音高對應<select id="edMode"><option value="fixed" selected>絕對音（1＝C）</option><option value="movable">首調（1＝調號主音）</option></select></label>
+</div>
+<div class="mi-box">
+<div class="mi-row"><button id="miConnect" type="button">🎹 連接 MIDI 鍵盤</button> <span id="miStatus" class="hint">用 USB 線接上鍵盤後按這裡（電腦或 Android 的 Chrome／Edge）</span> <span id="miNow" class="mi-now"></span></div>
+<div class="mi-row"><b>逐音輸入</b>　音值 <span id="miDurs" class="mi-durs"><button type="button" class="alt" data-u="1">16分</button><button type="button" class="alt" data-u="2">8分</button><button type="button" class="alt on" data-u="4">4分</button><button type="button" class="alt" data-u="8">2分</button><button type="button" class="alt" data-u="16">全音</button></span>
+<label class="chk"><input id="miDot" type="checkbox">附點</label>
+<button id="miRest" type="button" class="alt">休止</button><button id="miTie" type="button" class="alt">連結線</button><button id="miBack" type="button" class="alt">⌫ 刪除上一個</button>
+<label class="chk"><input id="miEcho" type="checkbox" checked>按鍵發聲</label></div>
+<div class="mi-row"><b>即時錄音</b>　最小單位 <select id="miGrid"><option value="2">八分音符</option><option value="1">十六分音符</option><option value="4">四分音符</option></select>
+<button id="miRec" type="button">● 跟節拍器即時彈</button><button id="miStop" type="button" hidden>■ 停止並轉換</button> <span id="miRecState" class="hint">先預備一小節，速度和拍號用上面的設定</span></div>
+</div>
+<textarea id="edText" rows="4" placeholder="例：1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 -"></textarea>
+<div class="hint" style="margin:6px 0;line-height:1.7">
+<b>寫法</b>：數字 1–7 是音高、0 是休止；<code>#</code>／<code>b</code> 放數字前面表示升降（<code>#4</code>）；<code>'</code> 高八度、<code>,</code> 低八度（<code>1'</code>、<code>5,</code>），可重複；
+<code>-</code> 延長一拍（<code>5 - - -</code> 是全音符）；<code>_</code> 縮短一半（<code>1_ 2_</code> 是兩個八分、<code>1__</code> 十六分）；<code>.</code> 附點（<code>5.</code>）；<code>~</code> 連結線（<code>5 ~ 5</code>）；<code>|</code> 小節線只是方便閱讀，小節是依拍號自動切的。
+首調時小調以 6 為主音（調號選它的關係大調）。輸入後約半秒自動更新下方樂譜，可以直接「下載 MusicXML」。
+</div>
+<button id="edExample" class="alt" type="button">放入範例</button> <button id="edClear" class="alt" type="button">清除</button>
+<span id="edErr" class="err"></span>
+</section>
+</div>
+<div class="page"><div id="origBox" class="orig"></div><div id="sheet"></div></div>
+</main>
+</div>

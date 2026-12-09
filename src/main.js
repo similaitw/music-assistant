@@ -28,6 +28,7 @@ async function render() {
     return;
   }
   current?.unmount?.();
+  document.body.dataset.route = key || "home";
   const mod = await load();
   view.replaceChildren();
   currentKey = key;
