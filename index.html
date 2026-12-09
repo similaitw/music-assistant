@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#14201c" />
+    <meta name="description" content="音樂助手：節拍器、調音器、樂譜和音訊工作台，全部在瀏覽器裡完成。" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>音樂助手</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#/">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><use href="/favicon.svg#mark" /></svg>
+        <span>音樂助手</span>
+      </a>
+      <nav class="tabs" aria-label="主要區域">
+        <a href="#/practice" data-route="practice">練習工具</a>
+        <a href="#/score" data-route="score">樂譜</a>
+        <a href="#/studio" data-route="studio">音訊工作台</a>
+      </nav>
+      <button id="micBadge" class="mic-badge" type="button" hidden title="點一下關閉麥克風">
+        <span class="dot"></span>麥克風使用中
+      </button>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
