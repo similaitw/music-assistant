@@ -9,6 +9,8 @@
   - `pitch.js`：McLeod 音高偵測 `detectPitch()`（純函式）＋ `PitchTracker`
   - `metronome.js`：look-ahead 節拍器排程 `Metronome`、`playClick`、`createTapTempo`
   - `notes.js`：音名／簡譜／頻率換算
+  - `fft.js`：離線 FFT（音檔分析用）；`chord.js`：chroma＋和弦樣板比對；`levels.js`：dBFS、A 加權、Leq；`synth.js`：示範音
+- 練習工具 `src/sections/practice.js` 是外框（子路由 `#/practice/<tool>`），各工具在 `src/sections/practice/`；節拍器物件放在外框，切換工具時繼續響
 - 測試：`npm test`（node:test，只測 core 純函式）
 - 部署：GitHub main → Vercel 自動部署；分支有預覽網址
 

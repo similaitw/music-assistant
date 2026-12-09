@@ -11,18 +11,27 @@ const routes = {
 };
 
 const view = document.getElementById("view");
-let current = null; // 目前區域的 { unmount }
+let current = null; // 目前區域的 { unmount, update }
+let currentKey = null;
 
 async function render() {
-  const key = location.hash.replace(/^#\/?/, "").split("/")[0];
-  const load = routes[key] ?? routes[""];
+  const [first, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
+  const key = first in routes ? first : "";
+  const load = routes[key];
   document.querySelectorAll(".tabs a").forEach((a) => {
     a.toggleAttribute("aria-current", a.dataset.route === key);
+    if (a.dataset.route === key) a.setAttribute("aria-current", "page");
   });
+  // 同一區裡切換子頁（例如 #/practice/tuner）交給該區自己處理，不重新掛載
+  if (key === currentKey && current?.update) {
+    current.update(rest);
+    return;
+  }
   current?.unmount?.();
   const mod = await load();
   view.replaceChildren();
-  current = mod.mount(view) || null;
+  currentKey = key;
+  current = mod.mount(view, rest) || null;
   document.title = (mod.title ? mod.title + "｜" : "") + "音樂助手";
   view.focus({ preventScroll: true });
 }

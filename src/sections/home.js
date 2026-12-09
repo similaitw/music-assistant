@@ -5,7 +5,7 @@ const AREAS = [
     href: "#/practice",
     name: "練習工具",
     desc: "節拍器、調音器、和弦辨識、頻譜、分貝計。",
-    status: "節拍器與調音器可試用",
+    status: "可以使用",
   },
   {
     href: "#/score",

@@ -38,7 +38,10 @@ export class Metronome {
     this.unit = o.unit ?? 4;
     this.subdivision = o.subdivision ?? 1;
     this.sound = o.sound ?? true;
+    this.accent = o.accent ?? true; // false = 每拍一樣，沒有小節重音
+    this.volume = o.volume ?? 0.8; // 0 ~ 1
     this.onTick = o.onTick;
+    this.output = null;
     this.lookahead = 0.12; // 預先排多少秒
     this.tickMs = 25; // 多久補排一次
     this.timer = null;
@@ -57,8 +60,9 @@ export class Metronome {
   /** 該點是重音、一般拍還是細分拍。複拍子（6/8 等）每三個八分音符一個次重音。 */
   levelOf(index) {
     const inBar = index % this.ticksPerBar;
-    if (inBar === 0) return 2;
     if (inBar % this.subdivision !== 0) return 0;
+    if (!this.accent) return 1;
+    if (inBar === 0) return 2;
     const beat = inBar / this.subdivision;
     if (isCompound(this.beats, this.unit)) return beat % 3 === 0 ? 1 : 0;
     return 1;
@@ -71,13 +75,18 @@ export class Metronome {
   async start(startAt) {
     if (this.timer) this.stop();
     const ctx = await resumeAudio();
+    if (!this.output) {
+      this.output = ctx.createGain();
+      this.output.connect(ctx.destination);
+    }
+    this.setVolume(this.volume);
     this.index = 0;
     this.startTime = startAt ?? ctx.currentTime + 0.1;
     this.nextTime = this.startTime;
     const pump = () => {
       while (this.nextTime < ctx.currentTime + this.lookahead) {
         const level = this.levelOf(this.index);
-        if (this.sound) playClick(ctx, this.nextTime, level);
+        if (this.sound) playClick(ctx, this.nextTime, level, this.output);
         const inBar = this.index % this.ticksPerBar;
         this.onTick?.({
           time: this.nextTime,
@@ -102,6 +111,12 @@ export class Metronome {
     this.timer = null;
   }
 
+  /** 音量 0~1（用平方曲線，聽感比較線性） */
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.output) this.output.gain.setTargetAtTime(this.volume ** 2 * 1.5, this.output.context.currentTime, 0.01);
+  }
+
   get running() {
     return !!this.timer;
   }
@@ -114,15 +129,28 @@ export function delayUntil(time, fn) {
   return setTimeout(fn, ms);
 }
 
-/** Tap tempo：連續點擊，回傳估計的 BPM（點不到兩下回傳 null）。超過 2 秒沒點就重新計算。 */
-export function createTapTempo({ reset = 2000, keep = 6 } = {}) {
+/**
+ * Tap tempo：連續點擊，回傳 { bpm, interval, deviation, stability, count }（點不到兩下回傳 null）。
+ * interval 是平均間隔（毫秒），deviation 是間隔的標準差（毫秒），stability 0~100（越高越穩）。
+ * 超過 reset 毫秒沒點就重新計算。
+ */
+export function createTapTempo({ reset = 2000, keep = 8 } = {}) {
   let taps = [];
   return function tap(now = performance.now()) {
     if (taps.length && now - taps[taps.length - 1] > reset) taps = [];
     taps.push(now);
     if (taps.length > keep) taps.shift();
     if (taps.length < 2) return null;
-    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
-    return Math.round(60000 / avg);
+    const gaps = taps.slice(1).map((t, i) => t - taps[i]);
+    const interval = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    const deviation = Math.sqrt(gaps.reduce((a, g) => a + (g - interval) ** 2, 0) / gaps.length);
+    const cv = deviation / interval;
+    return {
+      bpm: Math.round(60000 / interval),
+      interval: Math.round(interval),
+      deviation: Math.round(deviation),
+      stability: gaps.length < 2 ? null : Math.round(Math.max(0, 1 - cv * 5) * 100),
+      count: taps.length,
+    };
   };
 }

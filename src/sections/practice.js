@@ -1,165 +1,78 @@
-// 練習工具（第 1 步只放核心示範：節拍器、調音器）
-// 第 2 步會補上：拍號 2/4–7/8 完整選單、和弦辨識、頻譜、分貝計
+// 練習工具外框：子頁切換。節拍器物件放在這一層，切到調音器時拍子可以繼續響。
 
-import { Metronome, createTapTempo, delayUntil } from "../core/metronome.js";
-import { PitchTracker } from "../core/pitch.js";
-import { midiToName, midiToJianpu, centsOff } from "../core/notes.js";
+import { Metronome } from "../core/metronome.js";
 
 export const title = "練習工具";
 
-export function mount(root) {
+const TOOLS = [
+  { id: "metronome", name: "節拍器", load: () => import("./practice/metronome.js") },
+  { id: "tuner", name: "調音器・和弦", load: () => import("./practice/tuner.js") },
+  { id: "spectrum", name: "頻譜", load: () => import("./practice/spectrum.js") },
+  { id: "meter", name: "分貝計", load: () => import("./practice/meter.js") },
+  { id: "tones", name: "示範音", load: () => import("./practice/tones.js") },
+  { id: "file", name: "音檔分析", load: () => import("./practice/file.js") },
+];
+
+// 整個網站共用一個節拍器（離開練習工具才停）
+const metronome = new Metronome({ bpm: 100, beats: 4, unit: 4 });
+const metroListeners = new Set();
+metronome.onTick = (e) => metroListeners.forEach((fn) => fn(e));
+
+export function mount(root, rest = []) {
   root.innerHTML = `
-    <section class="page-head">
-      <p class="eyebrow">練習工具</p>
-      <h1>節拍器與調音器</h1>
-      <p class="lede">兩個工具共用同一個音訊核心。麥克風只要允許一次，切到其他區也能繼續用。</p>
-    </section>
-
-    <div class="grid two">
-      <article class="card" id="metro">
-        <header class="card-head"><h2>節拍器</h2><span class="tag">核心示範</span></header>
-        <div class="bpm">
-          <button class="round" data-step="-1" aria-label="慢一點">−</button>
-          <output id="bpmOut" aria-live="polite">100</output>
-          <button class="round" data-step="1" aria-label="快一點">＋</button>
-        </div>
-        <input id="bpm" type="range" min="30" max="260" value="100" aria-label="速度 BPM" />
-        <div class="beat-dots" id="dots"></div>
-        <div class="row">
-          <label>拍號
-            <select id="sig">
-              <option value="2/4">2/4</option>
-              <option value="3/4">3/4</option>
-              <option value="4/4" selected>4/4</option>
-              <option value="6/8">6/8</option>
-            </select>
-          </label>
-          <label>細分
-            <select id="sub">
-              <option value="1">不細分</option>
-              <option value="2">八分</option>
-              <option value="3">三連音</option>
-              <option value="4">十六分</option>
-            </select>
-          </label>
-        </div>
-        <div class="row">
-          <button id="metroGo" class="primary">開始</button>
-          <button id="tap" class="ghost">Tap 打拍子</button>
-        </div>
-      </article>
-
-      <article class="card" id="tuner">
-        <header class="card-head"><h2>調音器</h2><span class="tag">核心示範</span></header>
-        <div class="tuner-face">
-          <div class="note" id="tNote">–</div>
-          <div class="sub" id="tSub">按「開始聽」，對著麥克風發出一個音</div>
-          <div class="meter" aria-hidden="true">
-            <span class="tick c"></span><span class="needle" id="needle"></span>
-          </div>
-          <div class="scale"><span>−50</span><span>0</span><span>+50 音分</span></div>
-        </div>
-        <div class="level"><span id="tLevel"></span></div>
-        <div class="row">
-          <button id="tunerGo" class="primary">開始聽</button>
-          <label>標準音 A4
-            <input id="a4" type="number" min="415" max="466" value="440" /> Hz
-          </label>
-        </div>
-        <p class="err" id="tErr" role="alert"></p>
-      </article>
+    <div class="tool-bar">
+      <nav class="subtabs" aria-label="練習工具">
+        ${TOOLS.map((t) => `<a href="#/practice/${t.id}" data-tool="${t.id}">${t.name}</a>`).join("")}
+      </nav>
+      <button class="metro-chip" id="metroChip" hidden title="停止節拍器">
+        <span class="pulse"></span><span id="metroChipText"></span> ■
+      </button>
     </div>
+    <div id="tool"></div>
   `;
+  const toolEl = root.querySelector("#tool");
+  const chip = root.querySelector("#metroChip");
+  let active = null, activeId = null, token = 0;
 
-  const $ = (s) => root.querySelector(s);
-
-  // ---- 節拍器 ----
-  const dots = $("#dots");
-  const metro = new Metronome({
-    onTick: ({ time, beat, sub }) => {
-      if (sub !== 0) return;
-      delayUntil(time, () => {
-        [...dots.children].forEach((d, i) => d.classList.toggle("on", i === beat));
-      });
-    },
-  });
-  const drawDots = () => {
-    dots.replaceChildren(...Array.from({ length: metro.beats }, (_, i) => {
-      const d = document.createElement("i");
-      if (i === 0) d.className = "accent";
-      return d;
-    }));
+  const ctx = {
+    metronome,
+    onMetroTick(fn) { metroListeners.add(fn); return () => metroListeners.delete(fn); },
+    metroChanged: () => refreshChip(),
   };
-  drawDots();
-  const setBpm = (v) => {
-    const bpm = Math.max(30, Math.min(260, Math.round(v)));
-    metro.bpm = bpm;
-    $("#bpm").value = bpm;
-    $("#bpmOut").textContent = bpm;
-  };
-  $("#bpm").addEventListener("input", (e) => setBpm(+e.target.value));
-  root.querySelectorAll("[data-step]").forEach((b) =>
-    b.addEventListener("click", () => setBpm(metro.bpm + +b.dataset.step)),
-  );
-  $("#sig").addEventListener("change", (e) => {
-    const [n, u] = e.target.value.split("/").map(Number);
-    metro.beats = n; metro.unit = u;
-    drawDots();
-  });
-  $("#sub").addEventListener("change", (e) => (metro.subdivision = +e.target.value));
-  $("#metroGo").addEventListener("click", async () => {
-    if (metro.running) {
-      metro.stop();
-      $("#metroGo").textContent = "開始";
-      [...dots.children].forEach((d) => d.classList.remove("on"));
-    } else {
-      await metro.start();
-      $("#metroGo").textContent = "停止";
-    }
-  });
-  const tap = createTapTempo();
-  $("#tap").addEventListener("click", () => {
-    const bpm = tap();
-    if (bpm) setBpm(bpm);
-  });
 
-  // ---- 調音器 ----
-  const needle = $("#needle");
-  const tracker = new PitchTracker({
-    onPitch: ({ midi, rms }) => {
-      $("#tLevel").style.width = Math.min(100, rms * 500) + "%";
-      if (midi == null) {
-        $("#tSub").textContent = rms > 0.01 ? "音高不清楚" : "沒有聲音";
-        needle.classList.remove("in-tune");
-        return;
-      }
-      const c = centsOff(midi);
-      $("#tNote").textContent = midiToName(midi);
-      $("#tSub").textContent = `簡譜 ${midiToJianpu(midi)}（C 調）　${c > 0 ? "+" : ""}${c} 音分`;
-      needle.style.left = 50 + c + "%";
-      needle.classList.toggle("in-tune", Math.abs(c) <= 5);
-    },
-  });
-  $("#a4").addEventListener("change", (e) => (tracker.a4 = +e.target.value || 440));
-  $("#tunerGo").addEventListener("click", async () => {
-    $("#tErr").textContent = "";
-    if (tracker.running) {
-      tracker.stop();
-      $("#tunerGo").textContent = "開始聽";
-      return;
-    }
-    try {
-      await tracker.start();
-      $("#tunerGo").textContent = "停止";
-    } catch (e) {
-      $("#tErr").textContent = e.message;
-    }
-  });
+  function refreshChip() {
+    chip.hidden = !metronome.running || activeId === "metronome";
+    root.querySelector("#metroChipText").textContent = `${metronome.bpm} BPM`;
+  }
+  chip.addEventListener("click", () => { metronome.stop(); refreshChip(); });
+
+  async function show(id) {
+    const tool = TOOLS.find((t) => t.id === id) ?? TOOLS[0];
+    if (tool.id === activeId) return;
+    const my = ++token;
+    root.querySelectorAll(".subtabs a").forEach((a) => {
+      if (a.dataset.tool === tool.id) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    active?.unmount?.();
+    active = null;
+    activeId = tool.id;
+    refreshChip();
+    const mod = await tool.load();
+    if (my !== token) return; // 使用者在載入中又切走了
+    toolEl.replaceChildren();
+    document.title = `${tool.name}｜音樂助手`;
+    active = mod.mount(toolEl, ctx) || null;
+  }
+
+  show(rest[0]);
 
   return {
+    update: (r) => show(r[0]),
     unmount() {
-      metro.stop();
-      tracker.stop(); // 只停止取樣，麥克風本身留著給其他區用
+      token++;
+      active?.unmount?.();
+      metronome.stop();
     },
   };
 }
