@@ -17,7 +17,7 @@ const AREAS = [
     href: "#/studio",
     name: "音訊工作台",
     desc: "多軌剪輯、降噪、EQ、混音、母帶處理與響度（LUFS）。",
-    status: "準備中",
+    status: "可以使用",
   },
 ];
 

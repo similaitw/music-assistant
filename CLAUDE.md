@@ -12,7 +12,8 @@
   - `fft.js`：離線 FFT（音檔分析用）；`chord.js`：chroma＋和弦樣板比對；`levels.js`：dBFS、A 加權、Leq；`synth.js`：示範音
 - 練習工具 `src/sections/practice.js` 是外框（子路由 `#/practice/<tool>`），各工具在 `src/sections/practice/`；節拍器物件放在外框，切換工具時繼續響
 - 樂譜區 `src/sections/score.js` 外框＋`src/sections/score/`：`app.js` 是從 jianpu-private 搬來的 `initScoreApp()`（原本的大函式，DOM id 沿用），`template.html`、`score.css`（全部限定在 `.score-app` 底下，最後一段覆蓋成網站配色；樂譜紙面維持白色）。全域事件一律用傳進去的 `listen()`，需要清理的用 `onDispose()`。VexFlow 用 npm 的 `vexflow@4.2.5`（bravura）。唱歌輸入用共用 pitch／metronome／麥克風；樂譜庫改成讀使用者選的本機資料夾；圖檔辨識（OMR）沒有搬
-- 測試：`npm test`（node:test，只測 core 純函式）
+- 音訊工作台 `src/sections/studio.js`（介面與互動，狀態 `S` 放模組層級，離開再回來還在）＋`src/sections/studio/`：`model.js`（專案資料與剪輯操作，純函式、不可變，`History` 復原／重做）、`engine.js`（`buildGraph` 即時與離線共用；EQ 單獨聽、A/B 旁通用並聯路徑切增益）、`peaks.js` 波形、`demo.js` 合成示範專案、`recorder.js`。核心另有 `denoise.js`（頻譜減法）、`loudness.js`（BS.1770 LUFS／LRA／真峰值）、`wav.js`、`tempo.js`（第一拍、速度）
+- 測試：`npm test`（node:test，測 core 純函式與 studio/model.js）
 - 部署：GitHub main → Vercel 自動部署；分支有預覽網址
 
 ## 規則
