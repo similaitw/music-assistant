@@ -14,7 +14,25 @@ const TOOLS = [
 ];
 
 // 整個網站共用一個節拍器（離開練習工具才停）
-const metronome = new Metronome({ bpm: 100, beats: 4, unit: 4 });
+// 設定記在 localStorage，下次打開沿用
+const METRO_KEY = "ma.metronome";
+const METRO_FIELDS = ["bpm", "beats", "unit", "subdivision", "sound", "accent", "volume"];
+function loadMetroSettings() {
+  try {
+    const o = JSON.parse(localStorage.getItem(METRO_KEY) || "{}");
+    return Object.fromEntries(METRO_FIELDS.filter((k) => k in o).map((k) => [k, o[k]]));
+  } catch {
+    return {};
+  }
+}
+let lastSaved = "";
+function saveMetroSettings() {
+  const json = JSON.stringify(Object.fromEntries(METRO_FIELDS.map((k) => [k, metronome[k]])));
+  if (json === lastSaved) return;
+  lastSaved = json;
+  try { localStorage.setItem(METRO_KEY, json); } catch { /* 無痕模式等情況存不了就算了 */ }
+}
+const metronome = new Metronome({ bpm: 100, beats: 4, unit: 4, ...loadMetroSettings() });
 const metroListeners = new Set();
 metronome.onTick = (e) => metroListeners.forEach((fn) => fn(e));
 
@@ -65,6 +83,10 @@ export function mount(root, rest = []) {
     active = mod.mount(toolEl, ctx) || null;
   }
 
+  // 任何操作後檢查節拍器設定有沒有變，有變就存
+  const saveSoon = () => setTimeout(saveMetroSettings, 0);
+  ["input", "change", "click", "keyup", "pointerup"].forEach((t) => root.addEventListener(t, saveSoon));
+
   show(rest[0]);
 
   return {
@@ -73,6 +95,7 @@ export function mount(root, rest = []) {
       token++;
       active?.unmount?.();
       metronome.stop();
+      saveMetroSettings();
     },
   };
 }

@@ -1120,7 +1120,7 @@ export function initScoreApp({ Flow, sampleXml, listen, onDispose }) {
     listen(document, "click", (e) => { if (menu.open && (!menu.contains(e.target) || e.target.closest(".menu-box button"))) menu.open = false; });
   })();
   (function initDrawer() {
-    const ids = ["singPanel", "edPanel", "layPanel"];
+    const ids = ["singPanel", "edPanel", "layPanel", "libPanel", "savePanel"];
     document.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.open, wasOpen = !$(id).hidden;
       ids.forEach((p) => ($(p).hidden = true));
@@ -1995,5 +1995,27 @@ export function initScoreApp({ Flow, sampleXml, listen, onDispose }) {
 
   if (sampleXml) loadText(sampleXml, true); else $("sample").style.display = "none";
   onDispose(stopPlay);
-  return { openAnyFile, loadText };
+  // ---------- 存檔用：取出／還原目前的狀態 ----------
+  const STATE_FIELDS = ["title", "composer", "singer", "subtitle", "lyricText", "kind", "mode", "minorMode", "edText", "edTitle", "edKey", "edMinor", "edBeats", "edBeatType", "edTempo", "edClef", "edMode", "speed"];
+  function getState() {
+    const fields = {};
+    STATE_FIELDS.forEach((id) => { const el = $(id); if (el) fields[id] = el.type === "checkbox" ? el.checked : el.value; });
+    return { xml: origText, tp: tpVal(), fields, title: $("title").value.trim() || (parsed && parsed.info.title) || "" };
+  }
+  async function setState(st) {
+    stopPlay();
+    STATE_FIELDS.forEach((id) => {
+      const el = $(id);
+      if (!el || !(id in st.fields)) return;
+      if (el.type === "checkbox") el.checked = st.fields[id]; else el.value = st.fields[id];
+    });
+    $("speedv").textContent = $("speed").value + "%";
+    $("tpSemi").value = st.tp || 0;
+    $("tpPreset").value = "";
+    if (st.xml) await loadText(st.xml, false);
+    // loadText 會用檔案裡的標題蓋掉，這裡改回存檔時的內容
+    ["title", "composer"].forEach((id) => { if (id in st.fields) { $(id).value = st.fields[id]; $(id).dataset.touched = "1"; } });
+    if (parsed) render();
+  }
+  return { openAnyFile, loadText, getState, setState };
 }

@@ -5,6 +5,7 @@
 <button id="sample" class="alt" type="button">範例（小星星）</button>
 </div>
 <div class="top-act tabs">
+<button type="button" class="tab" data-open="savePanel">💾 存檔</button>
 <button type="button" class="tab" id="libTab" data-open="libPanel">📚 我的樂譜庫</button>
 <button type="button" class="tab" data-open="singPanel">🎤 唱歌輸入</button>
 <button type="button" class="tab" data-open="edPanel">✎ 線上編寫／🎹 MIDI</button>
@@ -73,6 +74,12 @@
 <div class="hint" style="margin:6px 0">MIDI 只有音高與時間，沒有記譜資訊，轉出來是「單聲部旋律」。節奏會被量化，演奏型 MIDI（有搖擺或自由速度）請選八分音符量化並事後檢查。</div>
 <button id="midiGo" type="button">轉換並載入</button> <button id="midiCancel" class="alt" type="button">取消</button>
 <span id="midiErr" class="err"></span>
+</section>
+<section id="savePanel" class="panel dp" hidden><h3>存檔 <span id="saveCount" class="hint"></span><button type="button" class="x" data-close="savePanel">×</button></h3>
+<div class="save-row"><input id="saveName" type="text" placeholder="存檔名稱" maxlength="60"><button id="saveGo" type="button">存檔</button><button id="saveAs" type="button" class="alt">另存新檔</button></div>
+<div class="hint save-hint">會記下目前的樂譜、移調、標題、歌詞、顯示設定和線上編寫的內容，存在這個瀏覽器裡（不會上傳）。另外每次修改都會自動保存，下次打開會接著上次的狀態。換電腦請用「下載 → MusicXML」。</div>
+<div id="saveList" class="save-list"></div>
+<span id="saveErr" class="err"></span>
 </section>
 <section id="libPanel" class="panel dp" hidden><h3>我的樂譜庫 <span id="libCount" class="hint"></span><button type="button" class="x" data-close="libPanel">×</button></h3>
 <div class="lib-pick"><label class="btn alt">選擇資料夾<input id="libDir" type="file" webkitdirectory multiple></label><span class="hint">選電腦裡放樂譜的資料夾（含子資料夾），會列出裡面的 MusicXML／MIDI。只在這個瀏覽器讀取，不會上傳。</span></div>

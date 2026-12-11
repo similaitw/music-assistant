@@ -12,6 +12,9 @@ import { Engine, renderProject } from "./studio/engine.js";
 import { drawWave } from "./studio/peaks.js";
 import { demoProject } from "./studio/demo.js";
 import { startRecording } from "./studio/recorder.js";
+import * as P from "./studio/persist.js";
+import { storageEstimate } from "../core/storage.js";
+import { encodeProjectFile, decodeProjectFile } from "./studio/projectfile.js";
 
 export const title = "音訊工作台";
 
@@ -28,6 +31,7 @@ const S = {
   engine: new Engine(),
   tab: "track",
   loudness: null,
+  file: { id: null, name: "未命名專案", dirty: false, savedAt: 0 },
 };
 
 const HEAD_W = () => (window.innerWidth < 640 ? 112 : 176);
@@ -40,6 +44,20 @@ export function mount(root) {
   root.innerHTML = `
   <div class="studio">
     <div class="st-transport">
+      <div class="grp file">
+        <details class="st-file" id="stFile"><summary>檔案</summary>
+          <div class="st-menu">
+            <button data-f="new">新專案</button>
+            <button data-f="save">存檔<kbd>Ctrl+S</kbd></button>
+            <button data-f="saveas">另存新檔…</button>
+            <button data-f="open">開啟存檔…</button>
+            <hr />
+            <button data-f="export">匯出專案檔（.maproj）</button>
+            <label class="st-mbtn">匯入專案檔…<input id="stProjFile" type="file" accept=".maproj" hidden /></label>
+          </div>
+        </details>
+        <div class="pname"><b id="stPName"></b><span id="stSaved"></span></div>
+      </div>
       <div class="grp">
         <button id="stHome" class="icon" title="回到開頭（Home）" aria-label="回到開頭">⏮</button>
         <button id="stPlay" class="icon primary" title="播放／暫停（空白鍵）" aria-label="播放">▶</button>
@@ -83,6 +101,8 @@ export function mount(root) {
           <p>把音檔拖進來，或</p>
           <div class="row">
             <label class="btnlike primary">匯入音檔<input id="stImport2" type="file" accept="audio/*" multiple hidden /></label>
+            <button id="stResume" class="ghost" hidden>繼續上次的工作</button>
+            <button id="stOpen2" class="ghost">開啟存檔</button>
             <button id="stDemo" class="ghost">載入示範專案</button>
             <button id="stBlank" class="ghost">新增空白音軌</button>
           </div>
@@ -127,6 +147,7 @@ export function mount(root) {
       </div>
     </details>
     <p class="err" id="stErr" role="alert"></p>
+    <dialog class="st-dlg" id="stDlg"></dialog>
   </div>`;
 
   const $ = (s) => root.querySelector(s);
@@ -140,6 +161,7 @@ export function mount(root) {
   function commit(next, { sel, restart = true, keepInspector = false } = {}) {
     S.history.push(S.project);
     S.project = next;
+    markDirty();
     if (sel) S.selected = new Set(sel);
     pruneSelection();
     render({ keepInspector });
@@ -152,7 +174,7 @@ export function mount(root) {
     E.update(S.project);
   }
   function endLive() {
-    if (pending) { S.history.push(pending); pending = null; }
+    if (pending) { S.history.push(pending); pending = null; markDirty(); }
     renderTracks(); updateButtons();
   }
   function pruneSelection() {
@@ -163,6 +185,7 @@ export function mount(root) {
   function undo() { const p = S.history.undo(S.project); if (p) { S.project = p; afterHistory(); } }
   function redo() { const p = S.history.redo(S.project); if (p) { S.project = p; afterHistory(); } }
   function afterHistory() {
+    markDirty();
     pruneSelection(); render();
     if (E.playing) E.play(S.project, S.buffers, E.position); else E.update(S.project);
   }
@@ -210,7 +233,149 @@ export function mount(root) {
     S.selTrack = p.tracks[3].id;
     S.selected = new Set([sel[3]]);
     S.tab = "track";
+    S.file = { id: null, name: "示範專案", dirty: false, savedAt: 0 };
     commit(p, { restart: false });
+  }
+
+  // ---------- 存檔 ----------
+  let autoTimer = 0;
+  function markDirty() {
+    S.file.dirty = true;
+    showFile();
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(autosave, 2500);
+  }
+  async function autosave() {
+    autoTimer = 0;
+    if (!S.project.tracks.length) return;
+    try {
+      // 一併記住對應到哪個具名存檔，還原時接得回去
+      await P.saveProject({ id: P.AUTOSAVE_ID, name: S.file.name, project: S.project, buffers: S.buffers, extra: { fileId: S.file.id, dirty: S.file.dirty } });
+    } catch (e) { console.warn("自動存檔失敗", e); }
+  }
+  function showFile() {
+    const n = root.querySelector("#stPName");
+    if (!n) return;
+    n.textContent = S.file.name;
+    root.querySelector("#stSaved").textContent = S.file.dirty ? "●未存檔" : S.file.savedAt ? "已存檔" : "";
+    root.querySelector("#stSaved").className = S.file.dirty ? "dirty" : "";
+  }
+  const dlg = $("#stDlg");
+  function dialog(html, bind) {
+    dlg.innerHTML = `<form method="dialog">${html}</form>`;
+    bind?.(dlg);
+    if (!dlg.open) dlg.showModal();
+    return dlg;
+  }
+  function askName(title, init) {
+    return new Promise((resolve) => {
+      dialog(`<h3>${title}</h3><input id="dlgName" class="dlg-in" maxlength="60" value="${esc(init)}" />
+        <div class="dlg-row"><button value="cancel" class="ghost">取消</button><button value="ok" class="primary">存檔</button></div>`, (d) => {
+        const inp = d.querySelector("#dlgName");
+        setTimeout(() => { inp.focus(); inp.select(); }, 30);
+        d.onclose = () => resolve(d.returnValue === "ok" ? inp.value.trim() || init : null);
+      });
+    });
+  }
+  function confirmDlg(msg, okText) {
+    return new Promise((resolve) => {
+      dialog(`<p>${msg}</p><div class="dlg-row"><button value="cancel" class="ghost">取消</button><button value="ok" class="primary">${okText}</button></div>`, (d) => {
+        d.onclose = () => resolve(d.returnValue === "ok");
+      });
+    });
+  }
+  async function saveFile(asNew = false) {
+    err();
+    if (!S.project.tracks.length) return err(new Error("專案是空的，沒有東西可以存"));
+    let { id, name } = S.file;
+    if (asNew || !id) {
+      const n = await askName(asNew ? "另存新檔" : "存檔", name === "未命名專案" ? `我的專案 ${new Date().toLocaleDateString("zh-TW")}` : name);
+      if (!n) return;
+      name = n; id = M.uid("p");
+    }
+    try {
+      $("#stSaved").textContent = "存檔中…";
+      await P.saveProject({ id, name, project: S.project, buffers: S.buffers });
+      S.file = { id, name, dirty: false, savedAt: Date.now() };
+      showFile();
+      autosave();
+    } catch (e) { err(e); showFile(); }
+  }
+  function applyLoaded(project, buffers, file) {
+    E.stop(); E.seek(0);
+    for (const [k, v] of buffers) S.buffers.set(k, v);
+    S.project = project;
+    S.history = new M.History();
+    S.selected = new Set();
+    S.selTrack = project.tracks[0]?.id ?? null;
+    S.loudness = null;
+    S.file = file;
+    render(); showFile();
+    scroll.scrollLeft = 0;
+  }
+  async function guardDirty() {
+    if (!S.file.dirty || !S.project.tracks.length) return true;
+    return confirmDlg(`「${esc(S.file.name)}」還有沒存檔的修改，確定要離開這個專案嗎？（最近的內容仍保留在自動存檔，可以從「繼續上次的工作」找回）`, "確定");
+  }
+  async function openList() {
+    err();
+    let list = [];
+    try { list = await P.listProjects(); } catch (e) { return err(e); }
+    const est = await storageEstimate().catch(() => null);
+    const when = (t) => new Date(t).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" });
+    dialog(`<h3>開啟存檔</h3>
+      ${list.length ? `<ul class="dlg-list">${list.map((r) => `<li data-id="${r.id}"><div><b>${esc(r.name)}</b><small>${when(r.updated)}・${r.tracks} 軌・${fmt(r.duration)}</small></div>
+        <button type="button" class="primary" data-open="${r.id}">開啟</button><button type="button" class="ghost danger" data-del="${r.id}">刪除</button></li>`).join("")}</ul>`
+        : `<p class="hint">還沒有存檔。按「檔案 → 存檔」就會存在這個瀏覽器裡。</p>`}
+      ${est ? `<p class="hint">已用約 ${est.usedMB.toFixed(1)} MB（上限約 ${Math.round(est.quotaMB)} MB）。存檔只在這台裝置的這個瀏覽器；要換電腦請用「匯出專案檔」。</p>` : ""}
+      <div class="dlg-row"><button value="cancel" class="ghost">關閉</button></div>`, (d) => {
+      d.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", async () => {
+        if (!(await guardDirty())) return openList();
+        try {
+          const { record, buffers } = await P.loadProject(b.dataset.open);
+          d.close();
+          applyLoaded(record.project, buffers, { id: record.id, name: record.name, dirty: false, savedAt: record.updated });
+        } catch (e) { d.close(); err(e); }
+      }));
+      d.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
+        if (b.dataset.armed) {
+          await P.deleteProject(b.dataset.del).catch(err);
+          if (S.file.id === b.dataset.del) { S.file.id = null; S.file.dirty = true; showFile(); }
+          openList();
+        } else { b.dataset.armed = "1"; b.textContent = "確定刪除？"; }
+      }));
+    });
+  }
+  async function newProjectFlow() {
+    if (!(await guardDirty())) return;
+    applyLoaded(M.newProject(), new Map(), { id: null, name: "未命名專案", dirty: false, savedAt: 0 });
+  }
+  function exportProjectFile() {
+    err();
+    if (!S.project.tracks.length) return err(new Error("專案是空的"));
+    const plain = new Map([...S.buffers].map(([k, v]) => [k, P.toPlain(v)]));
+    const bytes = encodeProjectFile(S.project, plain, { name: S.file.name, app: "音樂助手", saved: new Date().toISOString() });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+    a.download = `${S.file.name.replace(/[\\/:*?"<>|]/g, "_")}.maproj`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+  async function importProjectFile(f) {
+    err();
+    try {
+      if (!(await guardDirty())) return;
+      const { project, buffers, extra } = decodeProjectFile(new Uint8Array(await f.arrayBuffer()));
+      const ab = new Map([...buffers].map(([k, v]) => [k, P.toAudioBuffer(v)]));
+      applyLoaded(project, ab, { id: null, name: extra.name || f.name.replace(/\.maproj$/i, ""), dirty: true, savedAt: 0 });
+      markDirty();
+    } catch (e) { err(e); }
+  }
+  async function resumeAutosave() {
+    try {
+      const { record, buffers } = await P.loadProject(P.AUTOSAVE_ID);
+      applyLoaded(record.project, buffers, { id: record.fileId ?? null, name: record.name, dirty: !!record.dirty, savedAt: record.updated });
+    } catch (e) { err(e); }
   }
 
   // ---------- 時間軸繪製 ----------
@@ -607,15 +772,26 @@ export function mount(root) {
   on($("#stAddTrack"), "click", () => { const r = M.addTrack(S.project); S.selTrack = r.id; commit(r.project, { restart: false }); });
   on($("#stBlank"), "click", () => { const r = M.addTrack(S.project); S.selTrack = r.id; commit(r.project, { restart: false }); });
   on($("#stDemo"), "click", loadDemo);
+  on($("#stResume"), "click", resumeAutosave);
+  on($("#stOpen2"), "click", openList);
+  root.querySelectorAll("[data-f]").forEach((b) => on(b, "click", () => {
+    $("#stFile").open = false;
+    ({ new: newProjectFlow, save: () => saveFile(false), saveas: () => saveFile(true), open: openList, export: exportProjectFile })[b.dataset.f]();
+  }));
+  on($("#stProjFile"), "change", (e) => { $("#stFile").open = false; const f = e.target.files[0]; e.target.value = ""; if (f) importProjectFile(f); });
+  on(document, "click", (e) => { const f = $("#stFile"); if (f.open && !f.contains(e.target)) f.open = false; });
   for (const id of ["#stImport", "#stImport2"]) on($(id), "change", (e) => { importFiles(e.target.files); e.target.value = ""; });
   root.querySelectorAll(".st-tabs button").forEach((b) => on(b, "click", () => { S.tab = b.dataset.tab; renderInspector(); updateButtons(); }));
 
   // ---------- 鍵盤 ----------
   on(document, "keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); saveFile(e.shiftKey); return; }
+    if (dlg.open) return;
     const tag = e.target.tagName;
     if ((tag === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox") || tag === "SELECT" || tag === "TEXTAREA") return;
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (k === " " && !mod) { e.preventDefault(); togglePlay(); }
+    else if (mod && k === "s") { e.preventDefault(); saveFile(e.shiftKey); }
     else if (mod && k === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
     else if (mod && k === "y") { e.preventDefault(); redo(); }
     else if (mod && k === "c") { if (copySel()) e.preventDefault(); }
@@ -959,11 +1135,22 @@ export function mount(root) {
   $("#stHeight").value = S.trackH;
   pruneSelection();
   render();
+  showFile();
   raf = requestAnimationFrame(frame);
+  if (!S.project.tracks.length) {
+    P.getAutosave().then((r) => {
+      if (!r || !r.tracks) return;
+      const b = $("#stResume");
+      b.hidden = false;
+      b.textContent = `繼續上次的工作（${r.name}，${new Date(r.updated).toLocaleString("zh-TW", { dateStyle: "short", timeStyle: "short" })}）`;
+    }).catch(() => {});
+  }
 
   return {
     unmount() {
       cancelAnimationFrame(raf);
+      if (autoTimer) { clearTimeout(autoTimer); autosave(); }
+      if (dlg.open) dlg.close();
       if (recording) { recording.rec.stop().catch(() => {}); recording = null; }
       E.stop();
       E.setOpts({ eqSolo: null }, S.project);
